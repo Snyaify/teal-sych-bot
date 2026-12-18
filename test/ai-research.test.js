@@ -777,7 +777,7 @@ test('banter skips research and keeps original personality and generation temper
   await ai.getResponse([], { text: 'Сыч, пошути про свой щебетальник', sender: 'Тест' });
   assert.equal(calls[0].temperature, 0.9);
   assert.match(calls[0].messages[0].content, /можешь и послать \(любя\)/);
-  assert.match(calls[0].messages[0].content, /используй сленг, мат/);
+  assert.match(calls[0].messages[0].content, /используй сленг, без мата/);
   assert.doesNotMatch(calls[0].messages[1].content[0].text, /РЕЗУЛЬТАТ ПРОВЕРКИ/);
 });
 
