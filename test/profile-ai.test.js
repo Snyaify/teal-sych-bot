@@ -318,7 +318,8 @@ test('relationship policy allows pleasant banter without penalising disagreement
   await ai.analyzeUserImmediate({ userId: 1, messageId: 11, text: 'Это неправильный ответ, исправь.' }, profile);
   assert.match(policy, /дружеский подкол/);
   assert.match(policy, /критика ответа.*0/);
-  assert.match(policy, /мат не в адрес бота.*0/);
+  assert.match(policy, /критика ответа сами по себе: 0/);
+  assert.doesNotMatch(policy, /мат(?:ом|а)?(?![а-яё])/i);
   assert.match(policy, /приятный.*\+1/);
   assert.match(policy, /от -10 до \+10/);
   assert.match(policy, /-8\.\.-10/);
