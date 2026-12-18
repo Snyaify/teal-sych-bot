@@ -158,6 +158,9 @@ function sourceIntroText(value, state, topic) {
   return [...rendered].length <= SOURCE_INTRO_MAX_CHARS ? rendered : '';
 }
 
+// Отсутствующий AI_BASE_URL в синтетических конфигурациях означает прежний OpenRouter по умолчанию.
+const isOpenRouterBaseUrl = value => !value || /^https:\/\/openrouter\.ai\/api\/v1\/?$/i.test(value);
+
 const EVIDENCE_REVIEW_REASONS = new Set([
   'EMPTY_CONTENT', 'INVALID_JSON', 'INVALID_SCHEMA', 'OUTPUT_LIMIT',
   'REFUSAL', 'INCOMPLETE_RESULT', 'PROVIDER_RESPONSE_ERROR',
@@ -223,14 +226,20 @@ function selectLongMessageSummary(sourceLength, value) {
 
 class AiService {
   constructor() {
-    // 1. Инициализация OpenAI-совместимого клиента (OpenRouter / Mistral / DeepSeek)
+    // 1. Инициализация OpenAI-совместимого клиента (OpenRouter / opencode-go / Mistral / DeepSeek)
+    // opencode-go требует собственный User-Agent клиента и стабильный ID сессии.
+    const providerHeaders = {
+      "HTTP-Referer": "https://github.com/Veta-one/sych-bot",
+      "X-Title": "Sych Bot"
+    };
+    if (config.opencodeGo) {
+      providerHeaders["User-Agent"] = `sych-bot/${config.version} (+https://github.com/Veta-one/sych-bot)`;
+      providerHeaders["x-opencode-session"] = config.opencodeGoSessionId;
+    }
     this.openai = config.aiKey ? new OpenAI({
         baseURL: config.aiBaseUrl,
         apiKey: config.aiKey,
-        defaultHeaders: {
-          "HTTP-Referer": "https://github.com/Veta-one/sych-bot",
-          "X-Title": "Sych Bot"
-        }
+        defaultHeaders: providerHeaders
     }) : null;
 
     // 2. Инициализация Tavily
@@ -1157,7 +1166,7 @@ async runBoundedLogicModel(promptJson, { temperature = 0, model, timeoutMs, resp
                 response_format: responseSchema
                     ? { type: 'json_schema', json_schema: { name: 'chat_observation', strict: true, schema: responseSchema } }
                     : { type: 'json_object' },
-                ...(responseSchema ? { provider: { require_parameters: true } } : {}), max_tokens: 2500,
+                ...(responseSchema && isOpenRouterBaseUrl(config.aiBaseUrl) ? { provider: { require_parameters: true } } : {}), max_tokens: 2500,
             }, { timeout: requestMs, maxRetries: 0, signal: controller.signal }), requestMs, 'Анализ профиля');
             storage.incrementStat('logic');
             if (completion?.error || completion.choices?.[0]?.finish_reason !== 'stop' || completion.choices[0].message?.refusal) {

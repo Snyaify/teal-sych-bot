@@ -10,17 +10,55 @@ const voiceTranscriptionProvider = (process.env.VOICE_TRANSCRIPTION_PROVIDER || 
 if (!['google', 'openrouter', 'off'].includes(voiceTranscriptionProvider)) {
   throw new Error('VOICE_TRANSCRIPTION_PROVIDER: допустимы google, openrouter или off');
 }
-const aiBaseUrl = process.env.AI_BASE_URL || 'https://openrouter.ai/api/v1';
-const aiKey = process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY;
+// === ПРОВАЙДЕР ОСНОВНОГО API ===
+// Пустое значение — прежнее поведение (OpenRouter или свой AI_BASE_URL).
+// opencode-go — подписка OpenCode Go: свой адрес шлюза, ключ OPENCODE_GO_API_KEY,
+// заголовки клиента и модель deepseek-v4.1-flash по умолчанию.
+const OPENCODE_GO_BASE_URL = 'https://opencode.ai/inference/go/openai/v1';
+const DEFAULT_OPENROUTER_MODEL = 'google/gemini-3.8-flash';
+const DEFAULT_OPENCODE_GO_MODEL = 'deepseek-v4.1-flash';
+const DEFAULT_OPENCODE_GO_LOGIC_MODEL = 'glm-5.3-flash';
+
+function isOpencodeGoBaseUrl(value) {
+  let endpoint;
+  try { endpoint = new URL(value); } catch { return false; }
+  return endpoint.protocol === 'https:' && endpoint.hostname === 'opencode.ai' && !endpoint.port
+    && !endpoint.username && !endpoint.password && !endpoint.search && !endpoint.hash
+    && ['/inference/go/openai/v1', '/inference/go/openai/v1/'].includes(endpoint.pathname);
+}
+
+const aiProvider = (process.env.AI_PROVIDER || '').trim().toLowerCase();
+if (!['', 'opencode-go'].includes(aiProvider)) {
+  throw new Error('AI_PROVIDER: допустимо пустое значение или opencode-go');
+}
+if (aiProvider === 'opencode-go' && process.env.AI_BASE_URL?.trim() && !isOpencodeGoBaseUrl(process.env.AI_BASE_URL.trim())) {
+  throw new Error(`AI_PROVIDER=opencode-go требует AI_BASE_URL=${OPENCODE_GO_BASE_URL} или пустое значение`);
+}
+const aiBaseUrl = process.env.AI_BASE_URL?.trim()
+  || (aiProvider === 'opencode-go' ? OPENCODE_GO_BASE_URL : 'https://openrouter.ai/api/v1');
+const opencodeGo = aiProvider === 'opencode-go' || isOpencodeGoBaseUrl(aiBaseUrl);
+const aiKey = (opencodeGo
+  ? (process.env.OPENCODE_GO_API_KEY || process.env.AI_API_KEY)
+  : (process.env.OPENROUTER_API_KEY || process.env.AI_API_KEY))?.trim();
+// Go требует стабильный ID сессии в x-opencode-session; один на процесс бота.
+const opencodeGoSessionId = process.env.OPENCODE_GO_SESSION_ID?.trim()
+  || `ses_sych_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+
 let aiEndpoint;
 try { aiEndpoint = new URL(aiBaseUrl); } catch {}
 const usesOpenRouter = aiEndpoint?.protocol === 'https:' && aiEndpoint.hostname === 'openrouter.ai'
   && !aiEndpoint.port && !aiEndpoint.username && !aiEndpoint.password && !aiEndpoint.search && !aiEndpoint.hash
   && ['/api/v1', '/api/v1/'].includes(aiEndpoint.pathname);
 
-const defaultModel = 'google/gemini-3.8-flash';
-const mainModel = process.env.MAIN_MODEL?.trim() || defaultModel;
-const researchModel = process.env.RESEARCH_MODEL?.trim() || (usesOpenRouter ? defaultModel : mainModel);
+const mainModel = process.env.MAIN_MODEL?.trim()
+  || (opencodeGo ? DEFAULT_OPENCODE_GO_MODEL : DEFAULT_OPENROUTER_MODEL);
+const researchModel = process.env.RESEARCH_MODEL?.trim() || (usesOpenRouter ? DEFAULT_OPENROUTER_MODEL : mainModel);
+// Дешёвая модель для фонового анализа (наблюдатель, реакции, напоминания).
+const logicModel = process.env.LOGIC_MODEL?.trim()
+  || (opencodeGo ? DEFAULT_OPENCODE_GO_LOGIC_MODEL : 'google/gemma-3-27b-it');
+if (opencodeGo) {
+  console.log(`[CONFIG] Провайдер opencode-go: ${aiBaseUrl} | main=${mainModel} | logic=${logicModel}`);
+}
 const researchReviewProvider = (process.env.RESEARCH_REVIEW_PROVIDER || 'auto').trim().toLowerCase();
 if (!['auto', 'openrouter', 'google'].includes(researchReviewProvider)) {
   throw new Error('RESEARCH_REVIEW_PROVIDER: допустимы auto, openrouter или google');
@@ -60,6 +98,8 @@ module.exports = {
   // === OPENROUTER / API (Основной канал) ===
   aiBaseUrl,
   aiKey,
+  opencodeGo,
+  opencodeGoSessionId,
 
   // === АКТУАЛЬНЫЕ МОДЕЛИ (АВГУСТ 2026) ===
 
@@ -67,8 +107,8 @@ module.exports = {
   mainModel,
   
   // 2. ЛОГИКА (Анализ, реакции, проверки)
-  // Free версия недоступна, используем эффективную платную
-  logicModel: 'google/gemma-3-27b-it', 
+  // OpenRouter: google/gemma-3-27b-it, opencode-go: glm-5.3-flash. Переопределяется LOGIC_MODEL.
+  logicModel,
 
   // === ПОИСК (RAG или NATIVE) ===
   // Варианты: 

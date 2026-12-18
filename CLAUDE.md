@@ -102,6 +102,8 @@ Reputation events (1.16.15/1.16.17): processBuffer/analyzeBatch is the sole prod
 
 **Fallback chain**: OpenRouter → Google Gemini (rotates through multiple keys) → Admin notification
 
+**OpenCode Go preset (1.18.0)**: `AI_PROVIDER=opencode-go` (or `AI_BASE_URL=https://opencode.ai/inference/go/openai/v1`) selects the Go gateway, key `OPENCODE_GO_API_KEY`, defaults `MAIN_MODEL`/`RESEARCH_MODEL` to `deepseek-v4.1-flash` and `LOGIC_MODEL` to `glm-5.3-flash` (override with `LOGIC_MODEL`). The OpenAI client adds a `sych-bot/<version>` User-Agent and a process-stable `x-opencode-session` header (`OPENCODE_GO_SESSION_ID` overrides); the OpenRouter-only `provider.require_parameters` hint is sent only to OpenRouter. Details: docs/opencode-go-setup.md, tests: test/opencode-go-provider.test.js.
+
 ### Search Providers (configurable via `SEARCH_PROVIDER` env var)
 
 Partial research recovery (1.14.7): `addressesQuestion` means the same subject, while `sufficient` and `gaps` describe coverage. `research()` reserves up to20s (at most a quarter of a shortened caller budget) within90s for one focused re-evaluation when supplied pages were read but the final structurally valid assessment has no accepted claims. It receives the entire current bounded source pack, earlier quote-validated candidates capped at8/6000 JSON chars, and latest gaps/diagnostics as untrusted data. Every recovered claim is validated anew against the exact current pack; no stale merge. Genuine review failure after its single technical retry does not recover prior conclusions. Existing accepted contradictions remain intact. Final answer audit still gates publication. Normal planning stops at the reserved boundary without inventing a provider failure. Review telemetry contains only phase, counts, boolean subject match and fixed rejection codes; never raw model strings, claims, quotes, gaps, source IDs or payloads. Conservative linked answers list only supplied URLs and distinguish unread sources, no accepted claims, technical failure and failed final audit. Generic fallbacks list only claim-linked URLs, not arbitrary search hits. `test/research-recovery.test.js` covers the full writer/audit path, rejection, contradictions, privacy and deadlines.
@@ -143,7 +145,10 @@ YouTube-ссылки с явным запросом сначала обраба�
 TELEGRAM_BOT_TOKEN     # From @BotFather
 ADMIN_USER_ID          # Your Telegram ID (controls admin features)
 AI_API_KEY             # OpenRouter API key
-AI_BASE_URL            # Optional, defaults to OpenRouter
+AI_PROVIDER            # Optional: opencode-go selects the OpenCode Go gateway preset
+OPENCODE_GO_API_KEY    # Key for AI_PROVIDER=opencode-go (Go subscription)
+AI_BASE_URL            # Optional, defaults to OpenRouter (or the Go gateway for opencode-go)
+LOGIC_MODEL            # Optional, cheap background model (gemma on OpenRouter, glm-5.3-flash on Go)
 SEARCH_PROVIDER        # tavily | perplexity | google
 TAVILY_API_KEY         # If using Tavily search
 GOOGLE_GEMINI_API_KEY  # Required for fallback
